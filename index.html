@@ -4,29 +4,123 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Pilates Occupancy</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 20px;
+    }
+    .room {
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      padding: 15px;
+      margin-bottom: 20px;
+    }
+    .title {
+      font-weight: bold;
+      margin-bottom: 10px;
+      font-size: 18px;
+    }
+    .equipment {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, 80px);
+      gap: 10px;
+    }
+    .item {
+      width: 70px;
+      height: 70px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 6px;
+      cursor: pointer;
+      color: white;
+      font-weight: bold;
+    }
+    .available {
+      background-color: green;
+    }
+    .occupied {
+      background-color: red;
+    }
+  </style>
 </head>
 <body>
-  <!-- Root div where React will render -->
+  <h1>Stretch Pilates & Wellness - Occupancy</h1>
   <div id="root"></div>
 
-  <!-- React and ReactDOM via CDN -->
+  <!-- React + ReactDOM -->
   <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
   <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
   <script src="https://unpkg.com/babel-standalone@6/babel.min.js"></script>
 
-  <!-- Your React code -->
+  <!-- React App -->
   <script type="text/babel">
-    function App() {
+    function Equipment({ name, occupied, toggle }) {
       return (
-        <div>
-          <h1>Stretch Pilates & Wellness</h1>
-          <p>Room 1: 5 Reformers + 1 PT Section</p>
-          <p>Room 2: 5 Chairs + 1 Cadillac</p>
+        <div
+          className={`item ${occupied ? "occupied" : "available"}`}
+          onClick={toggle}
+        >
+          {name}
         </div>
       );
     }
 
-    // Render the App into root div
+    function Room({ title, items, setItems }) {
+      const toggleItem = (index) => {
+        const newItems = [...items];
+        newItems[index].occupied = !newItems[index].occupied;
+        setItems(newItems);
+      };
+
+      return (
+        <div className="room">
+          <div className="title">{title}</div>
+          <div className="equipment">
+            {items.map((item, index) => (
+              <Equipment
+                key={index}
+                name={item.name}
+                occupied={item.occupied}
+                toggle={() => toggleItem(index)}
+              />
+            ))}
+          </div>
+          <p>
+            Capacity: {items.length} | Occupied:{" "}
+            {items.filter((i) => i.occupied).length} | Available:{" "}
+            {items.filter((i) => !i.occupied).length}
+          </p>
+        </div>
+      );
+    }
+
+    function App() {
+      const [reformers, setReformers] = React.useState([
+        { name: "Reformer 1", occupied: false },
+        { name: "Reformer 2", occupied: false },
+        { name: "Reformer 3", occupied: false },
+        { name: "Reformer 4", occupied: false },
+        { name: "Reformer 5 (PT)", occupied: false },
+      ]);
+
+      const [chairs, setChairs] = React.useState([
+        { name: "Chair 1", occupied: false },
+        { name: "Chair 2", occupied: false },
+        { name: "Chair 3", occupied: false },
+        { name: "Chair 4", occupied: false },
+        { name: "Chair 5", occupied: false },
+        { name: "Cadillac", occupied: false },
+      ]);
+
+      return (
+        <div>
+          <Room title="Reformer Room" items={reformers} setItems={setReformers} />
+          <Room title="Chair + Cadillac Room" items={chairs} setItems={setChairs} />
+        </div>
+      );
+    }
+
     ReactDOM.createRoot(document.getElementById("root")).render(<App />);
   </script>
 </body>
