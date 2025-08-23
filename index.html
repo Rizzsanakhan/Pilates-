@@ -1,92 +1,230 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Pilates Machine Availability</title>
-  <style>
-    body {
-      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
-      background: #f8f9fa;
-      text-align: center;
-      margin: 0;
-      padding: 40px;
-    }
-
-    h1 {
-      color: #333;
-      margin-bottom: 30px;
-    }
-
-    .machine-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-      gap: 20px;
-      max-width: 800px;
-      margin: auto;
-    }
-
-    .machine {
-      background: white;
-      border-radius: 12px;
-      padding: 20px;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-      cursor: pointer;
-      transition: transform 0.2s, background 0.3s, color 0.3s;
-      font-size: 18px;
-      font-weight: 600;
-    }
-
-    .machine.available {
-      border-left: 6px solid #28a745;
-      color: #28a745;
-    }
-
-    .machine.occupied {
-      border-left: 6px solid #dc3545;
-      color: #dc3545;
-    }
-
-    .machine:hover {
-      transform: translateY(-5px);
-    }
-
-    .status-icon {
-      font-size: 24px;
-      display: block;
-      margin-bottom: 10px;
-    }
-  </style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Front Desk Occupancy</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- React & ReactDOM from CDN -->
+  <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
 </head>
-<body>
-  <h1>Pilates Machine Availability</h1>
-  <div class="machine-grid">
-    <div class="machine available" onclick="toggleStatus(this)">
-      <span class="status-icon">✔️</span>Machine 1
-    </div>
-    <div class="machine available" onclick="toggleStatus(this)">
-      <span class="status-icon">✔️</span>Machine 2
-    </div>
-    <div class="machine available" onclick="toggleStatus(this)">
-      <span class="status-icon">✔️</span>Machine 3
-    </div>
-    <div class="machine available" onclick="toggleStatus(this)">
-      <span class="status-icon">✔️</span>Machine 4
-    </div>
-  </div>
+<body class="bg-gray-50">
+  <div id="root"></div>
 
-  <script>
-    function toggleStatus(machine) {
-      if (machine.classList.contains("available")) {
-        machine.classList.remove("available");
-        machine.classList.add("occupied");
-        machine.querySelector(".status-icon").textContent = "❌";
-      } else {
-        machine.classList.remove("occupied");
-        machine.classList.add("available");
-        machine.querySelector(".status-icon").textContent = "✔️";
-      }
+  <script type="text/javascript">
+    const { useState, useEffect, useMemo } = React;
+
+    // CONFIG — replace with your deployed Google Apps Script Web App URL
+    const WEB_APP_URL = "https://script.google.com/macros/s/PASTE-YOUR-WEB-APP-URL/exec";
+
+    // Room definitions
+    const ROOM_1 = [
+      { id: "R1", label: "Reformer 1" },
+      { id: "R2", label: "Reformer 2" },
+      { id: "R3", label: "Reformer 3" },
+      { id: "R4", label: "Reformer 4" },
+      { id: "R5", label: "Reformer 5 (PT bay)" }
+    ];
+    const ROOM_2 = [
+      { id: "C1", label: "Chair 1" },
+      { id: "C2", label: "Chair 2" },
+      { id: "C3", label: "Chair 3" },
+      { id: "C4", label: "Chair 4" },
+      { id: "C5", label: "Chair 5" },
+      { id: "CAD", label: "Cadillac" }
+    ];
+
+    const STATUS_CYCLE = ["free", "occupied", "pt", "blocked"];
+    const STATUS_STYLES = {
+      free: "border-green-500 text-green-700",
+      occupied: "border-red-500 text-red-700",
+      pt: "border-blue-500 text-blue-700",
+      blocked: "border-gray-400 text-gray-600"
+    };
+    const STATUS_LABEL = {
+      free: "Free",
+      occupied: "Occupied",
+      pt: "PT",
+      blocked: "Blocked"
+    };
+
+    function fromStorage(key, list) {
+      const raw = localStorage.getItem(key);
+      if (raw) return JSON.parse(raw);
+      const init = {};
+      list.forEach((x) => (init[x.id] = "free"));
+      return init;
     }
+
+    function saveStorage(key, obj) {
+      localStorage.setItem(key, JSON.stringify(obj));
+    }
+
+    function cycleStatus(current) {
+      const idx = STATUS_CYCLE.indexOf(current);
+      return STATUS_CYCLE[(idx + 1) % STATUS_CYCLE.length];
+    }
+
+    function App() {
+      const [room1, setRoom1] = useState(() => fromStorage("room1", ROOM_1));
+      const [room2, setRoom2] = useState(() => fromStorage("room2", ROOM_2));
+      const [savedBy, setSavedBy] = useState(localStorage.getItem("savedBy") || "Front Desk");
+      const [autoSaveEnabled, setAutoSaveEnabled] = useState(true);
+      const [lastSavedAt, setLastSavedAt] = useState("");
+      const [saving, setSaving] = useState(false);
+      const [message, setMessage] = useState("");
+
+      useEffect(() => saveStorage("room1", room1), [room1]);
+      useEffect(() => saveStorage("room2", room2), [room2]);
+      useEffect(() => localStorage.setItem("savedBy", savedBy), [savedBy]);
+
+      function setTile(room, id) {
+        if (room === 1) setRoom1((s) => ({ ...s, [id]: cycleStatus(s[id]) }));
+        else setRoom2((s) => ({ ...s, [id]: cycleStatus(s[id]) }));
+      }
+
+      async function onSave() {
+        if (!WEB_APP_URL.includes("PASTE-YOUR-WEB-APP-URL")) {
+          setMessage("Configure WEB_APP_URL first");
+          return;
+        }
+        try {
+          setSaving(true);
+          setMessage("");
+          const now = new Date();
+          const payload = buildRows(now, room1, room2, savedBy);
+          const res = await fetch(WEB_APP_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ rows: payload }),
+          });
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          setLastSavedAt(new Date().toLocaleString());
+          setMessage("Saved to Google Sheets ✔");
+        } catch (e) {
+          setMessage("Save failed: " + e.message);
+        } finally {
+          setSaving(false);
+        }
+      }
+
+      function resetAll() {
+        if (!confirm("Reset all tiles to Free?")) return;
+        const base1 = {}; ROOM_1.forEach(x => base1[x.id] = "free");
+        const base2 = {}; ROOM_2.forEach(x => base2[x.id] = "free");
+        setRoom1(base1); setRoom2(base2);
+      }
+
+      return (
+        <div className="min-h-screen bg-gray-50 p-4 md:p-8">
+          <div className="max-w-6xl mx-auto space-y-6">
+            <header className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+              <div>
+                <h1 className="text-2xl md:text-3xl font-semibold">Front Desk Occupancy</h1>
+                <p className="text-sm text-gray-600">Stretch Pilates & Wellness — Hourly status save</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <input
+                  className="border rounded-lg px-3 py-2"
+                  placeholder="Staff name"
+                  value={savedBy}
+                  onChange={(e) => setSavedBy(e.target.value)}
+                />
+                <button
+                  onClick={onSave}
+                  className="px-4 py-2 rounded-2xl bg-black text-white disabled:opacity-50 shadow"
+                  disabled={saving}
+                >
+                  {saving ? "Saving…" : "Save Now"}
+                </button>
+                <button onClick={resetAll} className="px-3 py-2 rounded-2xl bg-white border shadow-sm text-sm">Reset</button>
+              </div>
+            </header>
+
+            <Legend />
+
+            <section className="grid md:grid-cols-2 gap-6">
+              <RoomCard title="Room 1 — Reformers" subtitle="5 reformers • R5 can be PT-only" items={ROOM_1} state={room1} onTile={(id) => setTile(1, id)} />
+              <RoomCard title="Room 2 — Chairs + Cadillac" subtitle="5 chairs + 1 cadillac" items={ROOM_2} state={room2} onTile={(id) => setTile(2, id)} />
+            </section>
+
+            <footer className="text-sm text-gray-600 flex items-center gap-3">
+              <span>Current time: {new Date().toLocaleString()}</span>
+              {lastSavedAt && <span>• Last saved: {lastSavedAt}</span>}
+              {message && <span className="text-gray-800">• {message}</span>}
+            </footer>
+          </div>
+        </div>
+      );
+    }
+
+    function Legend() {
+      return (
+        <div className="flex flex-wrap items-center gap-4 text-sm">
+          <span className="inline-flex items-center gap-2"><Dot className="border-green-500" /> Free</span>
+          <span className="inline-flex items-center gap-2"><Dot className="border-red-500" /> Occupied</span>
+          <span className="inline-flex items-center gap-2"><Dot className="border-blue-500" /> PT</span>
+          <span className="inline-flex items-center gap-2"><Dot className="border-gray-400" /> Blocked</span>
+        </div>
+      );
+    }
+
+    function Dot({ className }) {
+      return <span className={`inline-block w-4 h-4 rounded-full border-2 ${className}`} />;
+    }
+
+    function RoomCard({ title, subtitle, items, state, onTile }) {
+      return (
+        <div className="bg-white rounded-2xl shadow p-4 md:p-6">
+          <div className="flex items-baseline justify-between">
+            <div>
+              <h2 className="text-xl font-semibold">{title}</h2>
+              <p className="text-xs text-gray-500">{subtitle}</p>
+            </div>
+          </div>
+          <div className="grid grid-cols-3 gap-3 mt-4">
+            {items.map((it) => (
+              <Tile key={it.id} id={it.id} label={it.label} status={state[it.id]} onClick={() => onTile(it.id)} />
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    function Tile({ id, label, status, onClick }) {
+      const style = STATUS_STYLES[status] || STATUS_STYLES.free;
+      const statusLabel = STATUS_LABEL[status] || "Free";
+      return (
+        <button
+          onClick={onClick}
+          className={`relative h-28 rounded-2xl border-2 bg-white flex items-center justify-center text-center px-2 shadow-sm transition ${style}`}
+          aria-label={`${label} ${statusLabel}`}
+        >
+          <div className="absolute top-2 left-2 text-[10px] font-medium text-gray-500">{id}</div>
+          <div>
+            <div className="text-sm font-semibold">{label}</div>
+            <div className="text-xs mt-1 text-gray-600">{statusLabel}</div>
+          </div>
+        </button>
+      );
+    }
+
+    function buildRows(now, room1, room2, savedBy) {
+      const timestamp = now.toISOString();
+      const hour = new Date(now).toLocaleTimeString();
+      const rows = [];
+      Object.entries(room1).forEach(([station, status]) => {
+        rows.push({ timestamp, hour, room: "Room 1 — Reformers", station, status, savedBy });
+      });
+      Object.entries(room2).forEach(([station, status]) => {
+        rows.push({ timestamp, hour, room: "Room 2 — Chairs + Cadillac", station, status, savedBy });
+      });
+      return rows;
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById("root"));
+    root.render(<App />);
   </script>
 </body>
 </html>
