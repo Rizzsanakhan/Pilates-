@@ -1,323 +1,44 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pilates Occupancy</title>
+  <!-- Load React and ReactDOM from CDN -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <!-- Load Babel to allow JSX in the browser -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body>
+  <!-- React will render inside this div -->
+  <div id="root"></div>
 
-/**
- * FRONT DESK OCCUPANCY APP — Stretch Pilates & Wellness
- * -----------------------------------------------------
- * What this does
- * - Shows two rooms as clickable tiles (like a seat map):
- *   Room 1: 5 Reformers (R1–R5) — R5 can be marked as PT (separated by screen)
- *   Room 2: 5 Chairs (C1–C5) + 1 Cadillac (CAD)
- * - Toggle tile status: Free → Occupied → PT → Blocked → back to Free
- * - Manual "Save Now" button to push current hour's snapshot to Google Sheets
- * - Automatic hourly save on the top of every hour
- * - Local backup in localStorage so you never lose the current view
- *
- * How to connect to Google Sheets (5–10 mins):
- * 1) Create a new Google Sheet named "Studio Occupancy" with a header row in Sheet1:
- *    Timestamp, Hour, Room, Station, Status, SavedBy
- * 2) Tools → Script editor (Apps Script). Paste the APPS SCRIPT (see bottom of this file).
- * 3) In the Apps Script, set SHEET_ID = your sheet's ID (the long string in the URL).
- * 4) Deploy → New deployment → type: Web app → Execute as: Me → Who has access: Anyone with the link.
- * 5) Copy the Web App URL and paste it below in WEB_APP_URL.
- * 6) Click Save Now in this app to test. You should see rows appear in the sheet.
- */
-
-// 🔧 CONFIG — paste your Apps Script Web App URL here
-const WEB_APP_URL = "https://script.google.com/macros/s/PASTE-YOUR-WEB-APP-URL/exec"; // <-- REPLACE
-
-// List of stations per room
-const ROOM_1 = [
-  { id: "R1", label: "Reformer 1" },
-  { id: "R2", label: "Reformer 2" },
-  { id: "R3", label: "Reformer 3" },
-  { id: "R4", label: "Reformer 4" },
-  { id: "R5", label: "Reformer 5 (PT bay)" }, // separable PT bay
-];
-
-const ROOM_2 = [
-  { id: "C1", label: "Chair 1" },
-  { id: "C2", label: "Chair 2" },
-  { id: "C3", label: "Chair 3" },
-  { id: "C4", label: "Chair 4" },
-  { id: "C5", label: "Chair 5" },
-  { id: "CAD", label: "Cadillac" },
-];
-
-// Allowed statuses and their styles
-const STATUS_CYCLE = ["free", "occupied", "pt", "blocked"] as const;
-const STATUS_STYLES: Record<string, string> = {
-  free: "border-green-500 text-green-700",
-  occupied: "border-red-500 text-red-700",
-  pt: "border-blue-500 text-blue-700",
-  blocked: "border-gray-400 text-gray-600",
-};
-const STATUS_LABEL: Record<string, string> = {
-  free: "Free",
-  occupied: "Occupied",
-  pt: "PT",
-  blocked: "Blocked",
-};
-
-// Helpers
-const fmtHour = (d: Date) =>
-  new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(d);
-
-const topOfHour = (d: Date) => {
-  const copy = new Date(d);
-  copy.setMinutes(0, 0, 0);
-  return copy;
-};
-
-const nextTopOfHour = (d: Date) => {
-  const n = topOfHour(d);
-  n.setHours(n.getHours() + 1);
-  return n;
-};
-
-export default function App() {
-  // state shape: { R1: "free" | "occupied" | "pt" | "blocked", ... }
-  const [room1, setRoom1] = useState<Record<string, string>>(() =>
-    fromStorage("room1", ROOM_1)
-  );
-  const [room2, setRoom2] = useState<Record<string, string>>(() =>
-    fromStorage("room2", ROOM_2)
-  );
-  const [savedBy, setSavedBy] = useState<string>(() => localStorage.getItem("savedBy") || "Front Desk");
-  const [autoSaveEnabled, setAutoSaveEnabled] = useState<boolean>(true);
-  const [lastSavedAt, setLastSavedAt] = useState<string>("");
-  const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState<string>("");
-
-  useEffect(() => saveStorage("room1", room1), [room1]);
-  useEffect(() => saveStorage("room2", room2), [room2]);
-  useEffect(() => localStorage.setItem("savedBy", savedBy), [savedBy]);
-
-  // Auto save at the top of each hour
-  useEffect(() => {
-    if (!autoSaveEnabled) return;
-    const now = new Date();
-    const when = nextTopOfHour(now).getTime() - now.getTime();
-    const timeout = setTimeout(() => {
-      void onSave();
-      // then set a 60-min interval
-      const interval = setInterval(() => void onSave(), 60 * 60 * 1000);
-      // store interval id on window so we can clear if toggled off
-      (window as any).__occInterval = interval;
-    }, when);
-    return () => {
-      clearTimeout(timeout);
-      if ((window as any).__occInterval) clearInterval((window as any).__occInterval);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoSaveEnabled]);
-
-  const hourLabel = useMemo(() => fmtHour(new Date()), []);
-
-  function fromStorage(key: string, list: { id: string }[]) {
-    const raw = localStorage.getItem(key);
-    if (raw) return JSON.parse(raw);
-    const init: Record<string, string> = {};
-    list.forEach((x) => (init[x.id] = "free"));
-    return init;
-  }
-
-  function saveStorage(key: string, obj: any) {
-    localStorage.setItem(key, JSON.stringify(obj));
-  }
-
-  function cycleStatus(current: string) {
-    const idx = STATUS_CYCLE.indexOf(current as any);
-    const next = STATUS_CYCLE[(idx + 1) % STATUS_CYCLE.length];
-    return next;
-  }
-
-  function setTile(room: 1 | 2, id: string) {
-    if (room === 1) setRoom1((s) => ({ ...s, [id]: cycleStatus(s[id]) }));
-    else setRoom2((s) => ({ ...s, [id]: cycleStatus(s[id]) }));
-  }
-
-  async function onSave() {
-    if (!WEB_APP_URL.includes("PASTE-YOUR-WEB-APP-URL")) {
-      try {
-        setSaving(true);
-        setMessage("");
-        const now = new Date();
-        const payload = buildRows(now, room1, room2, savedBy);
-        const res = await fetch(WEB_APP_URL, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ rows: payload }),
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        setLastSavedAt(new Date().toLocaleString());
-        setMessage("Saved to Google Sheets ✔");
-      } catch (e: any) {
-        setMessage(`Save failed: ${e?.message || e}`);
-      } finally {
-        setSaving(false);
-      }
-    } else {
-      setMessage("Configure WEB_APP_URL first (see top of file)");
-    }
-  }
-
-  function resetAll() {
-    if (!confirm("Reset all tiles to Free?")) return;
-    const base1: Record<string, string> = {}; ROOM_1.forEach(x => base1[x.id] = "free");
-    const base2: Record<string, string> = {}; ROOM_2.forEach(x => base2[x.id] = "free");
-    setRoom1(base1); setRoom2(base2);
-  }
-
-  return (
-    <div className="min-h-screen bg-gray-50 p-4 md:p-8">
-      <div className="max-w-6xl mx-auto space-y-6">
-        <header className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-          <div>
-            <h1 className="text-2xl md:text-3xl font-semibold">Front Desk Occupancy</h1>
-            <p className="text-sm text-gray-600">Stretch Pilates & Wellness — Hourly status save to Google Sheets</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <input
-              className="border rounded-lg px-3 py-2"
-              placeholder="Staff name (SavedBy)"
-              value={savedBy}
-              onChange={(e) => setSavedBy(e.target.value)}
-            />
-            <button
-              onClick={onSave}
-              className="px-4 py-2 rounded-2xl bg-black text-white disabled:opacity-50 shadow"
-              disabled={saving}
-            >
-              {saving ? "Saving…" : "Save Now"}
-            </button>
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={autoSaveEnabled}
-                onChange={(e) => setAutoSaveEnabled(e.target.checked)}
-              />
-              Auto-save hourly
-            </label>
-            <button onClick={resetAll} className="px-3 py-2 rounded-2xl bg-white border shadow-sm text-sm">Reset</button>
-          </div>
-        </header>
-
-        <Legend />
-
-        <section className="grid md:grid-cols-2 gap-6">
-          <RoomCard title="Room 1 — Reformers" subtitle="5 reformers • R5 can be PT-only with screen" items={ROOM_1} state={room1} onTile={(id) => setTile(1, id)} />
-          <RoomCard title="Room 2 — Chairs + Cadillac" subtitle="5 chairs + 1 cadillac" items={ROOM_2} state={room2} onTile={(id) => setTile(2, id)} />
-        </section>
-
-        <footer className="text-sm text-gray-600 flex items-center gap-3">
-          <span>Current time: {new Date().toLocaleString()}</span>
-          {lastSavedAt && <span>• Last saved: {lastSavedAt}</span>}
-          {message && <span className="text-gray-800">• {message}</span>}
-        </footer>
-      </div>
-    </div>
-  );
-}
-
-function Legend() {
-  return (
-    <div className="flex flex-wrap items-center gap-4 text-sm">
-      <span className="inline-flex items-center gap-2"><Dot className="border-green-500" /> Free</span>
-      <span className="inline-flex items-center gap-2"><Dot className="border-red-500" /> Occupied</span>
-      <span className="inline-flex items-center gap-2"><Dot className="border-blue-500" /> PT</span>
-      <span className="inline-flex items-center gap-2"><Dot className="border-gray-400" /> Blocked</span>
-      <span className="text-gray-500">(click a tile to cycle status)</span>
-    </div>
-  );
-}
-
-function Dot({ className = "" }) {
-  return <span className={`inline-block w-4 h-4 rounded-full border-2 ${className}`} />;
-}
-
-function RoomCard({ title, subtitle, items, state, onTile }) {
-  return (
-    <div className="bg-white rounded-2xl shadow p-4 md:p-6">
-      <div className="flex items-baseline justify-between">
-        <div>
-          <h2 className="text-xl font-semibold">{title}</h2>
-          <p className="text-xs text-gray-500">{subtitle}</p>
+  <script type="text/babel">
+    function RoomStatus({ name, capacity, occupied }) {
+      return (
+        <div style={{border: "1px solid #ccc", padding: "10px", margin: "10px"}}>
+          <h2>{name}</h2>
+          <p>Capacity: {capacity}</p>
+          <p>Occupied: {occupied}</p>
+          <p>Available: {capacity - occupied}</p>
         </div>
-      </div>
-      <div className="grid grid-cols-3 sm:grid-cols-3 md:grid-cols-3 gap-3 mt-4">
-        {items.map((it) => (
-          <Tile key={it.id} id={it.id} label={it.label} status={state[it.id]} onClick={() => onTile(it.id)} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function Tile({ id, label, status, onClick }) {
-  const style = STATUS_STYLES[status] || STATUS_STYLES.free;
-  const statusLabel = STATUS_LABEL[status] || "Free";
-  return (
-    <button
-      onClick={onClick}
-      className={`relative h-28 rounded-2xl border-2 bg-white flex items-center justify-center text-center px-2 shadow-sm transition ${style}`}
-      aria-label={`${label} ${statusLabel}`}
-    >
-      <div className="absolute top-2 left-2 text-[10px] font-medium text-gray-500">{id}</div>
-      <div>
-        <div className="text-sm font-semibold leading-tight">{label}</div>
-        <div className="text-xs mt-1 text-gray-600">{statusLabel}</div>
-      </div>
-    </button>
-  );
-}
-
-function buildRows(now: Date, room1: Record<string, string>, room2: Record<string, string>, savedBy: string) {
-  const timestamp = now.toISOString();
-  const hour = topOfHour(now).toLocaleTimeString();
-  const rows: any[] = [];
-  Object.entries(room1).forEach(([station, status]) => {
-    rows.push({ timestamp, hour, room: "Room 1 — Reformers", station, status, savedBy });
-  });
-  Object.entries(room2).forEach(([station, status]) => {
-    rows.push({ timestamp, hour, room: "Room 2 — Chairs + Cadillac", station, status, savedBy });
-  });
-  return rows;
-}
-
-/*
-=======================================
-APPS SCRIPT (copy into Google Apps Script)
-=======================================
-
-// ----- BEGIN APPS SCRIPT -----
-// 1) File > Project Settings > set "Web app URL" after deployment
-// 2) Replace SHEET_ID with the ID from your Google Sheet URL
-
-const SHEET_ID = 'PASTE-SHEET-ID-HERE'; // e.g. 1AbCDeFg... (from Google Sheet URL)
-const SHEET_NAME = 'Sheet1';            // or the name of your first sheet
-
-function doPost(e) {
-  try {
-    const data = JSON.parse(e.postData.contents);
-    const rows = data.rows || [];
-    const ss = SpreadsheetApp.openById(SHEET_ID);
-    const sh = ss.getSheetByName(SHEET_NAME);
-    if (!sh) throw new Error('Sheet not found: ' + SHEET_NAME);
-
-    // Ensure header exists
-    if (sh.getLastRow() === 0) {
-      sh.appendRow(['Timestamp','Hour','Room','Station','Status','SavedBy']);
+      );
     }
 
-    const values = rows.map(r => [r.timestamp, r.hour, r.room, r.station, r.status, r.savedBy]);
-    if (values.length) sh.getRange(sh.getLastRow()+1, 1, values.length, values[0].length).setValues(values);
+    function App() {
+      return (
+        <div>
+          <h1>Stretch Pilates & Wellness - Occupancy</h1>
+          <RoomStatus name="Reformer Room" capacity={5} occupied={3} />
+          <RoomStatus name="Chair + Cadillac Room" capacity={6} occupied={2} />
+        </div>
+      );
+    }
 
-    return ContentService.createTextOutput(JSON.stringify({ ok: true, count: values.length }))
-      .setMimeType(ContentService.MimeType.JSON);
-  } catch (err) {
-    return ContentService.createTextOutput(JSON.stringify({ ok: false, error: String(err) }))
-      .setMimeType(ContentService.MimeType.JSON);
-  }
-}
-// ----- END APPS SCRIPT -----
-*/
+    // Render App component into #root
+    const root = ReactDOM.createRoot(document.getElementById("root"));
+    root.render(<App />);
+  </script>
+</body>
+</html>
