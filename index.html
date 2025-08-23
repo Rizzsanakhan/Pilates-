@@ -146,13 +146,14 @@
         <p><b>Cadillac:</b> Free: ${summary.Cadillac.free}, Occupied: ${summary.Cadillac.occupied}, PT: ${summary.Cadillac.pt}</p>
       `;
 
-      // Send data to Google Sheet
-      fetch("https://docs.google.com/spreadsheets/d/1NPcVmVkhKypmWDkmuIyitrEUNUmXneLeiQd_qTwc16M/edit?usp=sharing", {
+      // ✅ Send data to Google Apps Script Web App
+      fetch("https://script.google.com/macros/s/AKfycbzFR4X6-TBqjdV8yeIMBjLWCfG9qCm7gV4F7UUxN-BRJSSdOG59ezdHlKp1-eb4d6Fo6g/exec", {
         method: "POST",
         body: JSON.stringify(summary),
         headers: { "Content-Type": "application/json" }
       })
-      .then(res => console.log("Data sent to Google Sheet"))
+      .then(res => res.text())
+      .then(data => console.log("Response from Apps Script:", data))
       .catch(err => console.error("Error:", err));
     });
   </script>
