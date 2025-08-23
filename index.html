@@ -1,44 +1,33 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Pilates Occupancy</title>
-  <!-- Load React and ReactDOM from CDN -->
-  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
-  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
-  <!-- Load Babel to allow JSX in the browser -->
-  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
 </head>
 <body>
-  <!-- React will render inside this div -->
+  <!-- Root div where React will render -->
   <div id="root"></div>
 
-  <script type="text/babel">
-    function RoomStatus({ name, capacity, occupied }) {
-      return (
-        <div style={{border: "1px solid #ccc", padding: "10px", margin: "10px"}}>
-          <h2>{name}</h2>
-          <p>Capacity: {capacity}</p>
-          <p>Occupied: {occupied}</p>
-          <p>Available: {capacity - occupied}</p>
-        </div>
-      );
-    }
+  <!-- React and ReactDOM via CDN -->
+  <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+  <script src="https://unpkg.com/babel-standalone@6/babel.min.js"></script>
 
+  <!-- Your React code -->
+  <script type="text/babel">
     function App() {
       return (
         <div>
-          <h1>Stretch Pilates & Wellness - Occupancy</h1>
-          <RoomStatus name="Reformer Room" capacity={5} occupied={3} />
-          <RoomStatus name="Chair + Cadillac Room" capacity={6} occupied={2} />
+          <h1>Stretch Pilates & Wellness</h1>
+          <p>Room 1: 5 Reformers + 1 PT Section</p>
+          <p>Room 2: 5 Chairs + 1 Cadillac</p>
         </div>
       );
     }
 
-    // Render App component into #root
-    const root = ReactDOM.createRoot(document.getElementById("root"));
-    root.render(<App />);
+    // Render the App into root div
+    ReactDOM.createRoot(document.getElementById("root")).render(<App />);
   </script>
 </body>
 </html>
