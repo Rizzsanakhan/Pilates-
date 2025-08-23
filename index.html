@@ -1,58 +1,92 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Pilates Machines</title>
-  <!-- React & Babel -->
-  <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
-  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
-  <script src="https://unpkg.com/babel-standalone@6/babel.min.js"></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pilates Machine Availability</title>
   <style>
-    .machine {
-      width: 100px;
-      height: 100px;
-      margin: 10px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      border-radius: 8px;
-      color: white;
-      font-weight: bold;
-      cursor: pointer;
+    body {
+      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+      background: #f8f9fa;
+      text-align: center;
+      margin: 0;
+      padding: 40px;
     }
-    .available { background: green; }
-    .occupied { background: red; }
+
+    h1 {
+      color: #333;
+      margin-bottom: 30px;
+    }
+
+    .machine-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 20px;
+      max-width: 800px;
+      margin: auto;
+    }
+
+    .machine {
+      background: white;
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+      cursor: pointer;
+      transition: transform 0.2s, background 0.3s, color 0.3s;
+      font-size: 18px;
+      font-weight: 600;
+    }
+
+    .machine.available {
+      border-left: 6px solid #28a745;
+      color: #28a745;
+    }
+
+    .machine.occupied {
+      border-left: 6px solid #dc3545;
+      color: #dc3545;
+    }
+
+    .machine:hover {
+      transform: translateY(-5px);
+    }
+
+    .status-icon {
+      font-size: 24px;
+      display: block;
+      margin-bottom: 10px;
+    }
   </style>
 </head>
 <body>
-  <h2>Pilates Room</h2>
-  <div id="root"></div>
+  <h1>Pilates Machine Availability</h1>
+  <div class="machine-grid">
+    <div class="machine available" onclick="toggleStatus(this)">
+      <span class="status-icon">✔️</span>Machine 1
+    </div>
+    <div class="machine available" onclick="toggleStatus(this)">
+      <span class="status-icon">✔️</span>Machine 2
+    </div>
+    <div class="machine available" onclick="toggleStatus(this)">
+      <span class="status-icon">✔️</span>Machine 3
+    </div>
+    <div class="machine available" onclick="toggleStatus(this)">
+      <span class="status-icon">✔️</span>Machine 4
+    </div>
+  </div>
 
-  <script type="text/babel">
-    function Machine({name}) {
-      const [occupied, setOccupied] = React.useState(false);
-      return (
-        <div
-          className={`machine ${occupied ? "occupied" : "available"}`}
-          onClick={() => setOccupied(!occupied)}
-        >
-          {name}
-        </div>
-      );
+  <script>
+    function toggleStatus(machine) {
+      if (machine.classList.contains("available")) {
+        machine.classList.remove("available");
+        machine.classList.add("occupied");
+        machine.querySelector(".status-icon").textContent = "❌";
+      } else {
+        machine.classList.remove("occupied");
+        machine.classList.add("available");
+        machine.querySelector(".status-icon").textContent = "✔️";
+      }
     }
-
-    function App() {
-      const [machines] = React.useState(["Reformer 1", "Reformer 2", "Chair", "Cadillac"]);
-      return (
-        <div>
-          {machines.map((m, i) => <Machine key={i} name={m} />)}
-        </div>
-      );
-    }
-
-    const root = ReactDOM.createRoot(document.getElementById("root"));
-    root.render(<App />);
   </script>
 </body>
 </html>
